@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Relais Bijou Mélina 💎</title>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+
+    <style>
+        body { font-family: sans-serif; text-align: center; padding: 20px; background-color: #f3e5f5; }
+        .box { background: white; padding: 20px; border-radius: 15px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        button { background-color: #9c27b0; color: white; padding: 15px 30px; border: none; border-radius: 8px; font-size: 16px; cursor: pointer; }
+        #logs { text-align: left; background: #eee; padding: 10px; height: 180px; overflow-y: scroll; font-size: 12px; font-family: monospace; border-radius: 5px; }
+        .connected { color: green; font-weight: bold; }
+        .disconnected { color: red; font-weight: bold; }
+        .timer { color: #e91e63; font-weight: bold; font-size: 1.2em; }
+    </style>
+</head>
+<body>
+
+    <h1>💎 Relais Bijou</h1>
+    
+    <div class="box">
+        <h3>État : <span id="etatConnexion" class="disconnected">Déconnecté</span></h3>
+        <button id="btnConnect">🔗 CONNECTER LE BIJOU</button>
+    </div>
+
+    <div class="box">
+        <h4>Journal & Statut :</h4>
+        <div id="statusTimer" class="timer"></div>
+        <div id="logs">En attente de connexion...</div>
+    </div>
+
+    <script>
+        // --- 1. CONFIGURATION FIREBASE (REMPLIS AVEC TES INFOS) ---
+        const firebaseConfig = {
+            apiKey: "TON_API_KEY",
+            authDomain: "amour-5136b.firebaseapp.com",
+            databaseURL: "https://amour-5136b-default-rtdb.firebaseio.com",
+            projectId: "amour-5136b",
+            storageBucket: "amour-5136b.appspot.com",
+            messagingSenderId: "483617794775",
+            appId: "TON_APP_ID"
+        };
+
+        const DEVICE_NAME = "Bijou_Melina"; 
+        const SERVICE_UUID = "19b10000-e8f2-537e-4f6c-d104768a1214";
+        const CHAR_UUID    = "19b10001-e8f2-537e-4f6c-d104768a1214";
+
+        if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+        const database = firebase.database();
+        
+        let bluetoothDevice;
+        let bluetoothCharacteristic;
+
+        function log(message) {
+            const logs = document.getElementById('logs');
+            logs.innerHTML += `<div>[${new Date().toLocaleTimeString()}] ${message}</div>`;
+            logs.scrollTop = logs.scrollHeight;
+        }
+
+        document.getElementById('btnConnect').addEventListener('click', async () => {
+            try {
+                log("Recherche du bijou...");
+                bluetoothDevice = await navigator.bluetooth.requestDevice({
+                    filters: [{ name: DEVICE_NAME }],
+                    optionalServices: [SERVICE_UUID]
+                });
+
+                bluetoothDevice.addEventListener('gattserverdisconnected', onDisconnected);
+                const server = await bluetoothDevice.gatt.connect();
+                const service = await server.getPrimaryService(SERVICE_UUID);
+                bluetoothCharacteristic = await service.getCharacteristic(CHAR_UUID);
+
+                document.getElementById('etatConnexion').innerText = "CONNECTÉ ✅";
+                document.getElementById('etatConnexion').className = "connected";
+                document.getElementById('btnConnect').style.display = "none";
+                log("Connecté ! Écoute du Cloud activée.");
+
+                ecouterFirebase();
+            } catch (error) {
+                log("Erreur : " + error);
+            }
+        });
+
+        function onDisconnected() {
+            document.getElementById('etatConnexion').innerText = "DÉCONNECTÉ ❌";
+            document.getElementById('etatConnexion').className = "disconnected";
+            document.getElementById('btnConnect').style.display = "inline-block";
+            log("Connexion perdue.");
+        }
+
+        function ecouterFirebase() {
+            database.ref('bijou/commande').on('value', async (snapshot) => {
+                const data = snapshot.val();
+                
+                // On ne réagit que si l'action est "ALLUMER"
+                if (data && data.action === "ALLUMER" && bluetoothCharacteristic) {
+                    log("❤️ Amour reçu ! Allumage de la LED...");
+                    
+                    try {
+                        // 1. Allumer (Envoyer "1")
+                        const encoder = new TextEncoder();
+                        await bluetoothCharacteristic.writeValue(encoder.encode("1"));
+                        
+                        // 2. Lancer le compte à rebours de 5 secondes
+                        let count = 5;
+                        const timerDisplay = document.getElementById('statusTimer');
+                        
+                        const interval = setInterval(async () => {
+                            timerDisplay.innerText = `Extinction dans ${count}s...`;
+                            count--;
+
+                            if (count < 0) {
+                                clearInterval(interval);
+                                timerDisplay.innerText = "";
+                                
+                                // 3. Éteindre la LED (Envoyer "0")
+                                log("🌑 Temps écoulé. Extinction...");
+                                await bluetoothCharacteristic.writeValue(encoder.encode("0"));
+
+                                // 4. Remettre la base de données à zéro (ou vide)
+                                log("🔄 Réinitialisation de la base de données...");
+                                database.ref('bijou/commande').set({
+                                    action: "ATTENTE",
+                                    timestamp: Date.now()
+                                });
+                            }
+                        }, 1000);
+
+                    } catch (err) {
+                        log("Erreur Bluetooth : " + err);
+                    }
+                }
+            });
+        }
+    </script>
+</body>
+</html>

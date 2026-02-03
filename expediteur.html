@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Envoyer de l'Amour ❤️</title>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+
+    <style>
+        body { 
+            font-family: 'Arial', sans-serif; 
+            display: flex; flex-direction: column; align-items: center; justify-content: center; 
+            height: 100vh; margin: 0; background-color: #ffeff4; 
+        }
+        button {
+            background-color: #ff4081; color: white; border: none; 
+            width: 200px; height: 200px; border-radius: 50%; 
+            font-size: 40px; cursor: pointer; 
+            box-shadow: 0 10px 25px rgba(255, 64, 129, 0.4);
+            transition: transform 0.1s;
+        }
+        button:active { transform: scale(0.95); background-color: #e91e63; }
+        h1 { color: #880e4f; }
+        #status { margin-top: 20px; color: #ad1457; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <h1>Pour Mélina</h1>
+    <button onclick="envoyerAmour()">❤️</button>
+    <p id="status">Appuie pour envoyer</p>
+
+    <script>
+        // --- 1. COLLE TA CONFIG FIREBASE ICI ---
+        const firebaseConfig = {
+            // COLLE LE CONTENU QUE TU AS TROUVÉ SUR LE SITE FIREBASE ICI
+            apiKey: "AIzaSyD1JvZC2fVvkzZDDPvgfDp3lLpvU2Lw5fo",
+            authDomain: "amour-5136b.firebaseapp.com",
+            databaseURL: "https://amour-5136b-default-rtdb.firebaseio.com",
+            projectId: "amour-5136b",
+            storageBucket: "amour-5136b.appspot.com",
+            messagingSenderId: "483617794775",
+            appId: "1:483617794775:web:722e69274aa198b6015e92"
+        };
+        // ----------------------------------------
+
+        // Initialisation de Firebase
+        if (!firebase.apps.length) {
+            firebase.initializeApp(firebaseConfig);
+        }
+        const database = firebase.database();
+
+        function envoyerAmour() {
+            const btn = document.querySelector('button');
+            const status = document.getElementById('status');
+            
+            status.innerText = "Envoi en cours...";
+
+            // On écrit dans la base de données
+            database.ref('bijou/commande').set({
+                action: "ALLUMER",
+                timestamp: Date.now() // L'heure permet de rendre chaque envoi unique
+            }).then(() => {
+                status.innerText = "Amour envoyé ! ✨";
+                // Petit effet visuel
+                setTimeout(() => { status.innerText = "Prêt à renvoyer"; }, 3000);
+            }).catch((error) => {
+                status.innerText = "Erreur : " + error.message;
+            });
+        }
+    </script>
+</body>
+</html>
